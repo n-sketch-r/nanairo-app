@@ -32,14 +32,19 @@
     <style>
         summary::-webkit-details-marker { display: none; }
         ::-webkit-scrollbar { display: none; }
+        /* ページ全体ではなく #root の中だけを動かす。LINEの上の帯が縮まないので、下のタブが動かない */
+        :root { --tab-pad: max(10px, env(safe-area-inset-bottom)); }
+        html { height: 100%; overflow: hidden; }
+        #root { height: 100%; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: none; }
         body {
+            position: fixed; inset: 0; margin: 0; overflow: hidden;
             -ms-overflow-style: none; scrollbar-width: none;
             background-color: #FAF6EC; font-family: "Zen Maru Gothic", -apple-system, sans-serif;
             -webkit-tap-highlight-color: transparent;
         }
         .app-container {
             max-width: 430px; margin: 0 auto; background-color: #FAF6EC;
-            min-height: 100vh; position: relative; display: flex; flex-direction: column;
+            min-height: calc(100% + 1px); position: relative; display: flex; flex-direction: column;
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
         }
         @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
@@ -621,7 +626,7 @@
             };
 
             return (
-                <div className="app-container" style={{ paddingBottom: 'calc(56px + env(safe-area-inset-bottom))' }}>
+                <div className="app-container" style={{ paddingBottom: 'calc(56px + var(--tab-pad))' }}>
                     
                     <header className="sticky top-0 z-20 bg-white">
                         <div className="flex items-center gap-2 px-4 pt-3 pb-2">
@@ -810,7 +815,7 @@
                     </main>
 
                     {cartSummary.totalItems > 0 && !showConfirm && !showComplete && (
-                        <div className="fixed left-0 right-0 mx-auto w-full max-w-[430px] px-3 pb-2 z-30 animate-slide-up box-border" style={{ bottom: 'calc(56px + env(safe-area-inset-bottom))' }}>
+                        <div className="fixed left-0 right-0 mx-auto w-full max-w-[430px] px-3 pb-2 z-30 animate-slide-up box-border" style={{ bottom: 'calc(56px + var(--tab-pad))' }}>
                             <button key={bumpKey} type="button" onClick={() => setShowConfirm(true)} className={`w-full h-[60px] bg-[#1f3d2a] text-white rounded-full px-6 flex justify-between items-center font-bold shadow-lg active:opacity-90 ${bumpKey ? 'animate-bump' : ''}`}>
                                 <span className="text-left"><span className="block text-[17px] leading-tight">{cartSummary.totalItems}点　¥{cartSummary.totalPrice.toLocaleString()}</span><span className="block text-xs font-medium text-[#dcebdc] mt-0.5">{cartSummary.untilFree > 0 ? `配送はあと¥${cartSummary.untilFree.toLocaleString()}で送料無料` : '配送も送料無料です'}</span></span>
                                 <span className="text-base">カートを見る</span>
@@ -818,7 +823,7 @@
                         </div>
                     )}
 
-                    <div className="fixed bottom-0 left-0 right-0 mx-auto w-full max-w-[430px] bg-white border-t border-stone-200 flex z-20 box-border" style={{ height: 'calc(56px + env(safe-area-inset-bottom))', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+                    <div className="fixed bottom-0 left-0 right-0 mx-auto w-full max-w-[430px] bg-white border-t border-stone-200 flex z-20 box-border" style={{ height: 'calc(56px + var(--tab-pad))', paddingBottom: 'var(--tab-pad)' }}>
                         <button onClick={() => setActiveTab('home')} className={`flex-1 flex flex-col items-center justify-center gap-0.5 ${activeTab === 'home' ? 'text-nanairo-dark' : 'text-stone-500'}`}>
                             <Icons.Store className="w-5 h-5" />
                             <span className="text-xs font-bold">注文する</span>
