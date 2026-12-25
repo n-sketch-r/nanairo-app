@@ -2202,7 +2202,8 @@
                         const was = allProducts.find(p => p.id === e.id);
                         const stopping = !e.active && (!was || was.active !== false);
                         const left = was ? Number(was.stock || 0) : 0;
-                        const ready = !isSavingAdmin && !!e.name.trim();
+                        const priceOk = Number.isInteger(Number(e.price)) && Number(e.price) > 0; // 空のまま保存すると0円で売られてしまう
+                        const ready = !isSavingAdmin && !!e.name.trim() && priceOk;
                         return (
                         <div className="no-print fixed inset-0 bg-black/40 z-[60] flex flex-col justify-end lg:justify-center items-center" onClick={() => !isSavingAdmin && setProductEdit(null)}>
                             <div role="dialog" aria-label={e.id ? '商品の編集' : '商品を追加'} className="bg-white text-ink rounded-t-2xl lg:rounded-2xl w-full max-w-[520px] max-h-[88vh] overflow-y-auto px-4 lg:px-6 pt-2 lg:pt-3 space-y-3.5 animate-slide-up" onClick={ev => ev.stopPropagation()}>
@@ -2218,6 +2219,7 @@
                                     <label><span className={label}>価格（税込・円）</span><input type="number" inputMode="numeric" value={e.price} onChange={ev => set({ price: ev.target.value })} className={`${field} text-[17px] font-bold`} /></label>
                                     <label><span className={label}>内容量（g）</span><input value={e.weight} onChange={ev => set({ weight: ev.target.value })} className={`${field} text-[17px] font-bold`} /></label>
                                 </div>
+                                {!priceOk && <p role="alert" className="text-sm font-bold text-warn">価格を、1円以上の数字で入れてください。</p>}
                                 <label className="block"><span className={label}>ひとこと説明（注文画面に出ます。40文字まで）</span><input value={e.desc} maxLength={40} onChange={ev => set({ desc: ev.target.value })} placeholder="例：ごまの香り・ピリッと辛い" className={`${field} text-base`} /></label>
                                 <div>
                                     <b className="block mb-1.5 text-base">売る場所</b>

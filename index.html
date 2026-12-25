@@ -626,7 +626,7 @@
             };
 
             return (
-                <div className="app-container" style={{ paddingBottom: 'calc(56px + var(--tab-pad))' }}>
+                <div className="app-container" style={{ paddingBottom: `calc(${cartSummary.totalItems > 0 ? 132 : 56}px + var(--tab-pad))` /* カートの帯の分もあける */ }}>
                     
                     <header className="sticky top-0 z-20 bg-white">
                         <div className="flex items-center gap-2 px-4 pt-3 pb-2">
