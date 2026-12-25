@@ -500,7 +500,7 @@
                     const p = productsData.find(x => i.id && x.id === i.id) || productsData.find(x => x.name === i.name);
                     return p && p.stock > 0 ? { name: p.name, qty: Math.min(i.qty, p.stock) } : null;
                 }).filter(Boolean);
-                return items.length ? { date: last.pickupDate, itemsList: last.itemsList, text: items.map(i => `${i.name} ${i.qty}`).join('・'), partial: items.length < last.itemsList.length } : null;
+                return items.length ? { date: last.pickupDate, itemsList: last.itemsList, items, partial: items.length < last.itemsList.length } : null;
             }, [pastOrders, productsData]);
 
             const handleOrderSubmit = async () => {
@@ -642,7 +642,7 @@
                                     <div className="bg-white border-[1.5px] border-nanairo-dark rounded-2xl pl-3.5 pr-3 py-2.5 flex items-center gap-2.5">
                                         <div className="flex-1 min-w-0">
                                             <p className="text-[13px] text-stone-600">前回のご注文　{formatJpDate(lastOrderCard.date)}</p>
-                                            <p className="text-[15px] font-bold text-stone-800 leading-snug mt-0.5">{lastOrderCard.text}</p>
+                                            <p className="text-[15px] font-bold text-stone-800 leading-snug mt-0.5">{lastOrderCard.items.map(i => <span key={i.name} className="inline-block whitespace-nowrap mr-3">{i.name} {i.qty}</span>)}</p>
                                             {lastOrderCard.partial && <p className="text-xs text-stone-600 mt-0.5">ほかの商品は、いまお休み中です</p>}
                                         </div>
                                         <button type="button" onClick={() => { copyFromHistory(lastOrderCard.itemsList); setBumpKey(k => k + 1); }} className="shrink-0 h-[46px] px-4 rounded-full bg-nanairo-dark text-white text-[15px] font-bold active:opacity-80">同じ内容</button>
