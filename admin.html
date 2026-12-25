@@ -165,6 +165,8 @@
             const [agencyDeliveries, setAgencyDeliveries] = useState([]);
             
             const [isLoadingData, setIsLoadingData] = useState(true);
+            const [loadFailed, setLoadFailed] = useState(false);   // 一度も読み込めていない
+            const loadedRef = React.useRef(false);
             const [isFetchingData, setIsFetchingData] = useState(false);
 
             // メッセージ表示用
@@ -334,7 +336,8 @@
                     const response = await fetch(GAS_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "getAdminData", adminKey: getAdminKey(), month: startMonth, endMonth: endMonth }) });
                     const data = await response.json();
                     if (data.message === 'AUTH_REQUIRED') return logout('パスワードが変更されたか、正しくありません。もう一度入力してください。');
-                    if (data.status === 'error') return showMessage("データの取得に失敗しました。");
+                    if (data.status === 'error') throw new Error(data.message || '取得できませんでした');
+                    loadedRef.current = true; setLoadFailed(false);
                     
                     if (data.products) {
                         setAllProducts(data.products);
@@ -353,6 +356,8 @@
                     if (data.agencyDeliveries) setAgencyDeliveries(data.agencyDeliveries);
                 } catch (error) {
                     console.error("通信エラー:", error);
+                    if (loadedRef.current) showMessage('最新の内容を読み込めませんでした。前に読み込んだ内容を表示しています。', 7000);
+                    else setLoadFailed(true);
                 } finally {
                     setIsLoadingData(false); setIsFetchingData(false);
                 }
@@ -543,6 +548,17 @@
                             <button type="submit" disabled={!loginInput || isLoggingIn} className={`w-full mt-3 rounded-xl py-3.5 font-bold text-white ${!loginInput || isLoggingIn ? 'bg-gray-300' : 'bg-nanairo-dark'}`}>{isLoggingIn ? '確認中…' : 'ログイン'}</button>
                             <p className="text-[11px] text-gray-400 mt-3">この端末では次回から入力不要です</p>
                         </form>
+                    </div>
+                );
+            }
+
+            if (loadFailed && adminKey && !isLoadingData) {
+                return (
+                    <div className="min-h-screen bg-white flex flex-col items-center justify-center px-6 text-center text-ink">
+                        <img src="images/logo.png" alt="" className="w-16 h-16 object-contain" />
+                        <h1 className="text-xl font-bold mt-4">読み込めませんでした</h1>
+                        <p className="text-base text-sub mt-2">注文があるかどうかは、まだ分かりません。<br />電波を確かめて、もう一度読み込んでください。</p>
+                        <button type="button" onClick={handleRefresh} disabled={isFetchingData} className="mt-6 h-[54px] px-8 rounded-lg bg-nanairo-dark text-white text-lg font-bold disabled:opacity-60">{isFetchingData ? '読み込み中…' : 'もう一度読み込む'}</button>
                     </div>
                 );
             }
@@ -1138,7 +1154,7 @@
                         {delivs.length > 0 && (
                             <div className="mt-3 rounded-lg bg-devSoft text-devInk flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-4 pr-1.5 py-1.5">
                                 <Icons.Truck className="w-6 h-6 shrink-0" /><span className="flex-1 leading-snug py-1 whitespace-nowrap"><b className="block text-[17px]">配送 {delivs.length}件</b><span className="text-sm">鶴岡市から北へ順に</span></span>
-                                {routes.map((url, i) => <a key={url} href={url} target="_blank" rel="noopener" className={btn('h-12 px-4 bg-white text-sell text-base')}>{routes.length > 1 ? `ルート${i + 1}` : 'ルートを開く'}</a>)}
+                                <span className={`flex flex-wrap gap-1.5 ${routes.length > 1 ? 'w-full sm:w-auto' : ''}`}>{routes.map((url, i) => <a key={url} href={url} target="_blank" rel="noopener" className={btn('h-12 px-4 bg-white text-sell text-base')}>{routes.length > 1 ? `ルート${i + 1}` : 'ルートを開く'}</a>)}</span>
                                 {routes.length > 1 && <span className="w-full text-[13px] pb-1">地図で一度に案内できるのは4か所までなので、分けています。ルート1が終わったら、ルート2を開いてください。</span>}
                             </div>
                         )}
