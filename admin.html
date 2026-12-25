@@ -317,7 +317,13 @@
             };
 
             // ★管理用の送信。GASがエラーを返したら例外にする（失敗したのに「記録しました」と出さないため）
+            const writeRef = React.useRef(0);   // 記録を送った・終わった回数
+            const fetchRef = React.useRef(0);   // いちばん新しい読み込み
             const postAdmin = async (body, opts = {}) => {
+                writeRef.current++;
+                try { return await sendAdmin(body, opts); } finally { writeRef.current++; }
+            };
+            const sendAdmin = async (body, opts) => {
                 const res = await fetch(GAS_URL, { ...opts, method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...body, adminKey: getAdminKey() }) });
                 let data = null;
                 try { data = await res.json(); } catch (e) { throw new Error('サーバーからの応答を読み取れませんでした'); }
@@ -332,9 +338,14 @@
             const fetchData = async (startMonth, endMonth) => {
                 if (!adminKeyRef.current) { setIsLoadingData(false); return; }
                 setIsFetchingData(true);
+                const turn = ++fetchRef.current, writes = writeRef.current;
+                const old = () => turn !== fetchRef.current; // もっと新しい読み込みが始まっている
                 try {
                     const response = await fetch(GAS_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "getAdminData", adminKey: getAdminKey(), month: startMonth, endMonth: endMonth }) });
                     const data = await response.json();
+                    if (old()) return;
+                    // 読み込んでいる間に記録があったら、古い内容で上書きせず、読み込み直す
+                    if (loadedRef.current && writes !== writeRef.current) return fetchData(startMonth, endMonth);
                     if (data.message === 'AUTH_REQUIRED') return logout('パスワードが変更されたか、正しくありません。もう一度入力してください。');
                     if (data.status === 'error') throw new Error(data.message || '取得できませんでした');
                     loadedRef.current = true; setLoadFailed(false);
@@ -355,11 +366,12 @@
                     if (data.agencyPrices) setAgencyPrices(data.agencyPrices);
                     if (data.agencyDeliveries) setAgencyDeliveries(data.agencyDeliveries);
                 } catch (error) {
+                    if (old()) return;
                     console.error("通信エラー:", error);
                     if (loadedRef.current) showMessage('最新の内容を読み込めませんでした。前に読み込んだ内容を表示しています。', 7000);
                     else setLoadFailed(true);
                 } finally {
-                    setIsLoadingData(false); setIsFetchingData(false);
+                    if (!old()) { setIsLoadingData(false); setIsFetchingData(false); }
                 }
             };
 
@@ -861,11 +873,12 @@
                         const res = await postAdmin({ action: "stockUpdate", productId: p.id, type: bulkType, amount: bulkQty[p.id], memo: 'まとめて入力' });
                         if (res.logRow) rows.push(res.logRow);
                         done++; setBulkProgress(done);
+                        setBulkQty(prev => { const n = { ...prev }; delete n[p.id]; return n; }); // 途中で切れても、もう一度押したときに二重に入らない
                     }
                     showToast(`${done}商品をまとめて記録しました`, null, rows.length ? () => undoLogs(rows) : null);
                     setBulkQty({});
                 } catch (e) {
-                    showMessage(`${done}商品まで記録しました。残りは記録できませんでした: ${e.message}`, 8000);
+                    showMessage(`${done}商品まで記録しました。残りは入力に残っています: ${e.message}`, 8000);
                 } finally {
                     setBulkRunning(false); setBulkProgress(0); fetchData(viewStartMonth, viewEndMonth);
                 }
@@ -937,7 +950,8 @@
                 const to = { status: ['未対応', '準備完了', '受渡済', '受渡済'][step], paid: step === 3 ? true : cur === 3 ? false : from.paid };
                 if (!(await applyOrder(order.id, from, to))) return;
                 const did = order.deliveryMethod === '配送' ? '配達' : 'お渡し';
-                const word = step === 0 ? '準備前に戻しました' : step === 1 ? '準備できました' : to.paid ? (cur === 2 ? '集金しました' : from.paid ? `${did}しました` : `${did}と集金が済みました`) : `${did}済み。集金はあとで`;
+                const off = from.paid && !to.paid ? '（集金も「まだ」に戻しました）' : '';
+                const word = step === 0 ? `準備前に戻しました${off}` : step === 1 ? (cur > 1 ? `「準備できた」に戻しました${off}` : '準備できました') : to.paid ? (cur === 2 ? '集金しました' : from.paid ? `${did}しました` : `${did}と集金が済みました`) : `${did}済み。集金は${off ? '「まだ」に戻しました' : 'あとで'}`;
                 showToast(`${order.storeName || order.userName}：${word}`, null, () => applyOrder(order.id, to, from));
             };
             const readyAll = async (list) => {
@@ -1279,10 +1293,10 @@
                 if (done.length) showToast(`${name}：${done.length > 1 ? `${done.length}件を` : ''}集金しました`, null, async () => { for (const o of done) await toggleCheck(o.id, 'paid', false); });
             };
             // 左に一覧・右に中身（スマホは、一覧を押すと中身）
-            const split = (list, detail, open) => (
+            const split = (list, detail, open, pin) => (
                 <div className="lg:flex lg:items-start text-ink">
                     <div className={`lg:w-[352px] lg:shrink-0 lg:pr-5 ${open ? 'hidden lg:block' : ''}`}>{list}</div>
-                    <div className={`flex-1 min-w-0 lg:border-l lg:border-ln lg:pl-7 lg:min-h-[70vh] ${open ? '' : 'hidden lg:block'}`}>{detail}</div>
+                    <div onClickCapture={pin} className={`flex-1 min-w-0 lg:border-l lg:border-ln lg:pl-7 lg:min-h-[70vh] ${open ? '' : 'hidden lg:block'}`}>{detail}</div>
                 </div>
             );
             const listRow = ({ key, on, title, sub, right, onClick, icon }) => (
@@ -1333,7 +1347,7 @@
                         {history.map(orderRow)}
                     </>);
                 }
-                return split(list, detail, !!chosen);
+                return split(list, detail, !!chosen, () => { if (sel && !chosen) setSelectedCustomerKey(sel.key); }); // 並びが変わっても別の人に切り替わらない
             };
 
             // 未集金・請求
@@ -1630,7 +1644,7 @@
                             {T.map((t, i) => { const x = 14 + i * 272 / (T.length - 1), y = 62 - Math.min(100, t.rate) * 0.45; return <g key={t.m}><circle cx={x} cy={y} r="3" fill="#C5301F" /><text x={x} y={y - 6} fontSize="9" fill="#141715" textAnchor="middle">{t.rate}%</text><text x={x} y="76" fontSize="9" fill="#59605C" textAnchor="middle">{Number(t.m.slice(5))}月</text></g>; })}
                         </svg></>}
                 </>);
-                return split(list, detail, !!chosen);
+                return split(list, detail, !!chosen, () => { if (!chosen) setAgencyViewId(sel.id); }); // 並びが変わっても別の店に切り替わらない
             };
 
             // 商品の管理
@@ -1765,11 +1779,11 @@
 
             // メモ（注文・お客様）
             const saveOrderMemo = async (order, memo) => {
-                try { await postAdmin({ action: 'saveMemo', kind: 'order', orderId: order.id, memo }); setOrders(p => p.map(o => o.id === order.id ? { ...o, staffMemo: memo } : o)); showMessage('メモを保存しました'); }
+                try { await postAdmin({ action: 'saveMemo', kind: 'order', orderId: order.id, memo }); setOrders(p => p.map(o => o.id === order.id ? { ...o, staffMemo: memo } : o)); showMessage('メモを保存しました'); return true; }
                 catch (e) { showMessage('メモを保存できませんでした: ' + e.message, 7000); }
             };
             const saveCustomerMemo = async (key, memo) => {
-                try { await postAdmin({ action: 'saveMemo', kind: 'customer', key, memo }); setCustomerRecords(p => p.some(r => r.key === key) ? p.map(r => r.key === key ? { ...r, memo } : r) : [...p, { key, memo }]); showMessage('メモを保存しました'); }
+                try { await postAdmin({ action: 'saveMemo', kind: 'customer', key, memo }); setCustomerRecords(p => p.some(r => r.key === key) ? p.map(r => r.key === key ? { ...r, memo } : r) : [...p, { key, memo }]); showMessage('メモを保存しました'); return true; }
                 catch (e) { showMessage('メモを保存できませんでした: ' + e.message, 7000); }
             };
             const memoBox = ({ id, value, onSave, label }) => {
@@ -1779,7 +1793,7 @@
                     <div className="border-b border-ln py-3">
                         <div className="text-sm text-sub mb-1">{label}</div>
                         <textarea value={draft} onChange={e => setMemoDrafts(p => ({ ...p, [id]: e.target.value }))} placeholder="例：裏口から納品。月末にまとめて集金。" aria-label={label} className="w-full text-base bg-fill rounded-lg p-2.5 h-[72px] resize-none" />
-                        {dirty && <button type="button" onClick={async () => { await onSave(draft); setMemoDrafts(p => { const n = { ...p }; delete n[id]; return n; }); }} className="mt-1 w-full h-11 rounded-lg bg-ink text-white text-[15px] font-bold">メモを保存</button>}
+                        {dirty && <button type="button" onClick={async () => { if (await onSave(draft)) setMemoDrafts(p => { const n = { ...p }; delete n[id]; return n; }); }} className="mt-1 w-full h-11 rounded-lg bg-ink text-white text-[15px] font-bold">メモを保存</button>}
                     </div>
                 );
             };
