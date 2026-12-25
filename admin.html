@@ -140,7 +140,9 @@
             "ロケット": "images/rocket.jpg", "青じそ": "images/aojiso.jpg"
         };
 
-        const imgOf = (p) => (p && (p.imageUrl || IMAGE_MAP[p.name])) || null;
+        // 商品の名前を変えても写真が消えないように、番号からも探す（index.html の ORIGINAL_NAME と同じ）
+        const ORIGINAL_NAME = { 2: "デトロイト", 3: "アマランサス", 4: "レッドラディッシュ", 5: "青じそ", 7: "ひまわり", 8: "レッドケール", 9: "ペッパークレス", 10: "マスタード", 11: "ロケット", 12: "にんじん", 13: "ハーブミックス", 14: "マイクロハーブミックス" };
+        const imgOf = (p) => (p && (p.imageUrl || IMAGE_MAP[p.name] || IMAGE_MAP[ORIGINAL_NAME[p.id]])) || null;
 
         const GAS_URL = "https://script.google.com/macros/s/AKfycbwv2XISbajDhH03WIIvr9-Br87CGaQcVYKtzk6flCluhncE6rfxlKS0fTN0vdbV5k-H9Q/exec"; 
 

@@ -33,8 +33,11 @@
         summary::-webkit-details-marker { display: none; }
         ::-webkit-scrollbar { display: none; }
         /* ページ全体ではなく #root の中だけを動かす。LINEの上の帯が縮まないので、下のタブが動かない */
-        :root { --tab-pad: max(10px, env(safe-area-inset-bottom)); }
-        html { height: 100%; overflow: hidden; }
+        /* 下の余白は決まった大きさにする。env(safe-area-inset-bottom) は、LINEの中だとスクロール中に0と34pxで切り替わり、タブの枠が動く */
+        :root { --tab-pad: 10px; }
+        @supports (-webkit-touch-callout: none) { :root { --tab-pad: 24px; } } /* iPhone・iPad：画面下の横線をよける */
+        html { height: 100%; overflow: hidden; overscroll-behavior: none; }
+        .tab-bar { touch-action: none; box-shadow: 0 60px 0 #fff; } /* タブを指で引いても画面が動かない。下にすき間が出ても白のまま */
         #root { height: 100%; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: none; }
         body {
             position: fixed; inset: 0; margin: 0; overflow: hidden;
@@ -98,6 +101,8 @@
             "ロケット": "images/rocket.jpg",
             "青じそ": "images/aojiso.jpg"
         };
+        // 商品の名前を変えても写真が消えないように、番号からも探す（台帳の商品番号：最初の名前）
+        const ORIGINAL_NAME = { 2: "デトロイト", 3: "アマランサス", 4: "レッドラディッシュ", 5: "青じそ", 7: "ひまわり", 8: "レッドケール", 9: "ペッパークレス", 10: "マスタード", 11: "ロケット", 12: "にんじん", 13: "ハーブミックス", 14: "マイクロハーブミックス" };
 
         // ★画面に出さない商品（スプレッドシートには残したまま、販売だけ止める）
         //   ※今は管理画面の「商品の管理」で切り替え。これは古いGASのときだけ使う予備
@@ -322,12 +327,12 @@
                                 .filter(p => p.line !== false) // ★「LINEで販売」がオフの商品（店頭だけ）は出さない
                                 .map(p => ({
                                     ...p,
-                                    desc: p.desc || PRODUCT_DESC[p.name] || '',
+                                    desc: p.desc || PRODUCT_DESC[p.name] || PRODUCT_DESC[ORIGINAL_NAME[p.id]] || '',
                                     unit: 'P',
-                                    image: p.imageUrl || IMAGE_MAP[p.name] || null // 管理画面で登録した写真 → images/ の写真 → なければ商品名
+                                    image: p.imageUrl || IMAGE_MAP[p.name] || IMAGE_MAP[ORIGINAL_NAME[p.id]] || null // 管理画面で登録した写真 → images/ の写真 → なければ商品名
                                 }));
                             // ミックスをいちばん上に大きく出す（ほかの商品は2列で下に並ぶ）
-                            const mix = formattedData.find(p => p.name === 'マイクロハーブミックス');
+                            const mix = formattedData.find(p => p.name === 'マイクロハーブミックス' || String(p.id) === '14');
                             setProductsData(mix ? [{ ...mix, featured: true }, ...formattedData.filter(p => p !== mix)] : formattedData);
                         }
                     })
@@ -823,7 +828,7 @@
                         </div>
                     )}
 
-                    <div className="fixed bottom-0 left-0 right-0 mx-auto w-full max-w-[430px] bg-white border-t border-stone-200 flex z-20 box-border" style={{ height: 'calc(56px + var(--tab-pad))', paddingBottom: 'var(--tab-pad)' }}>
+                    <div className="tab-bar fixed bottom-0 left-0 right-0 mx-auto w-full max-w-[430px] bg-white border-t border-stone-200 flex z-20 box-border" style={{ height: 'calc(56px + var(--tab-pad))', paddingBottom: 'var(--tab-pad)' }}>
                         <button onClick={() => setActiveTab('home')} className={`flex-1 flex flex-col items-center justify-center gap-0.5 ${activeTab === 'home' ? 'text-nanairo-dark' : 'text-stone-500'}`}>
                             <Icons.Store className="w-5 h-5" />
                             <span className="text-xs font-bold">注文する</span>
