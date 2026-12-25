@@ -1705,26 +1705,27 @@
             };
             const renderProducts = () => {
                 const hasLine = allProducts.some(p => typeof p.line === 'boolean');
+                const onSale = allProducts.filter(p => p.active !== false), stopped = allProducts.filter(p => p.active === false);
                 const row = (p) => {
                     const on = p.active !== false;
                     return (
-                        <div key={p.id} className="flex items-center gap-3 border-b border-ln py-2">
+                        <div key={p.id} className="flex items-center gap-3 border-b border-ln min-h-[72px] py-2">
                             <button type="button" onClick={() => setProductEdit({ ...p, weight: String(p.weight).replace(/g$/, ''), desc: p.desc || '', active: on })} className={`flex-1 min-w-0 flex items-center gap-3 text-left active:opacity-60 ${on ? '' : 'opacity-60'}`}>
                                 {imgOf(p) ? <img src={imgOf(p)} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0" /> : <span className="w-12 h-12 rounded-lg bg-fill flex items-center justify-center text-xs font-bold text-sub shrink-0">写真なし</span>}
                                 <span className="min-w-0"><b className="block text-[17px] leading-snug">{nameWrap(p.name)}</b><span className="block text-sm text-sub truncate">{p.weight}　{yenOf(p.price)}{p.desc ? `　${p.desc}` : ''}</span></span>
                             </button>
-                            {hasLine && on && typeof p.line === 'boolean' && <button type="button" aria-pressed={p.line} onClick={() => toggleProductLine(p)} className="w-[76px] shrink-0 py-1 text-center"><Switch on={p.line} /><b className="block text-[13px]">{p.line ? 'LINEで販売' : '店頭だけ'}</b></button>}
-                            {(!hasLine || !on) && <button type="button" aria-pressed={on} onClick={() => toggleProductActive({ ...p, active: on })} className="w-[76px] shrink-0 py-1 text-center"><Switch on={on} /><b className="block text-[13px]">{on ? '販売中' : '停止中'}</b></button>}
+                            {on && typeof p.line === 'boolean' && <button type="button" aria-pressed={p.line} onClick={() => toggleProductLine(p)} className="w-[76px] shrink-0 py-1 text-center"><Switch on={p.line} /><b className="block text-[13px]">{p.line ? 'LINEで販売' : '店頭だけ'}</b></button>}
+                            {!on && <button type="button" onClick={() => toggleProductActive({ ...p, active: false })} className={btn(`h-11 px-3 text-[15px] shrink-0 ${OUT}`)}>販売に戻す</button>}
                         </div>
                     );
                 };
-                const stopped = allProducts.filter(p => p.active === false);
+                const group = (title, list) => list.length > 0 && <>{heading(<>{title}<span className="ml-2 text-sm font-normal text-sub">{list.length}商品</span></>)}{list.map(row)}</>;
                 return (<>
                     <div className="flex items-center justify-between gap-2"><h2 className="text-2xl font-bold">商品の管理</h2>
                         <button type="button" onClick={() => setProductEdit({ id: '', name: '', price: 200, weight: '5', desc: '', active: true, ...(hasLine ? { line: true } : {}) })} className={btn(`h-12 px-4 text-[15px] ${OUT}`)}>商品を追加</button></div>
-                    <p className="text-[15px] text-sub mt-1 mb-2">商品を押すと、価格・説明・写真を変えられます。{hasLine ? '店頭だけの商品も、在庫にはそのまま出ます。' : ''}</p>
-                    <div className="border-t border-ln">{allProducts.filter(p => p.active !== false).map(row)}</div>
-                    {stopped.length > 0 && <>{heading('販売を停止している商品')}<p className="text-sm text-sub mt-1">在庫の画面にも出ません。スイッチを入れると戻ります。</p>{stopped.map(row)}</>}
+                    <p className="text-[15px] text-sub mt-1 leading-relaxed">商品を押すと、名前・価格・写真・売る場所を変えられます。<b className="text-ink">販売をやめるときも、商品を押します。</b></p>
+                    {hasLine ? <>{group('LINEと店頭', onSale.filter(p => p.line !== false))}{group('店頭だけ', onSale.filter(p => p.line === false))}</> : group('販売中', onSale)}
+                    {group('停止中', stopped)}
                 </>);
             };
 
@@ -2189,32 +2190,47 @@
                         {activeTab === 'more' && renderMoreTab()}
                     </main>
 
-                    {productEdit && (
+                    {productEdit && (() => {
+                        const e = productEdit, set = (o) => setProductEdit({ ...productEdit, ...o });
+                        const field = 'w-full h-[50px] border border-edge rounded-lg px-3 text-ink bg-white', label = 'block mb-1 text-sm text-sub';
+                        const hasLine = typeof e.line === 'boolean';
+                        const places = [
+                            ...(hasLine ? [['LINEと店頭', 'LINEの注文画面と、在庫の画面に出ます', e.active && e.line, { active: true, line: true }], ['店頭だけ', 'LINEには出ません。在庫の画面には出ます', e.active && !e.line, { active: true, line: false }]]
+                                : [['販売する', '注文画面と、在庫の画面に出ます', e.active, { active: true }]]),
+                            ['停止', 'どちらにも出ません。いつでも戻せます', !e.active, { active: false }], // 停止しても line は残し、戻したとき元の場所で売る
+                        ];
+                        const was = allProducts.find(p => p.id === e.id);
+                        const stopping = !e.active && (!was || was.active !== false);
+                        const left = was ? Number(was.stock || 0) : 0;
+                        const ready = !isSavingAdmin && !!e.name.trim();
+                        return (
                         <div className="no-print fixed inset-0 bg-black/40 z-[60] flex flex-col justify-end lg:justify-center items-center" onClick={() => !isSavingAdmin && setProductEdit(null)}>
-                            <div className="bg-white rounded-t-2xl lg:rounded-2xl w-full max-w-[520px] p-4 space-y-3 animate-slide-up" onClick={e => e.stopPropagation()} style={{ paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' }}>
-                                <div className="flex items-center justify-between"><b className="text-gray-900">{productEdit.id ? `${productEdit.name} を編集` : '商品を追加'}</b><button type="button" onClick={() => setProductEdit(null)} className="p-1.5 bg-gray-100 rounded-full"><Icons.X className="w-5 h-5" /></button></div>
-                                <label className="block"><div className="text-[11px] font-bold text-gray-500 mb-1">商品名</div><input value={productEdit.name} maxLength={30} onChange={e => setProductEdit({ ...productEdit, name: e.target.value })} className="w-full border border-gray-300 rounded-lg px-3 py-2 font-bold" /></label>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <label><div className="text-[11px] font-bold text-gray-500 mb-1">価格（税込・円）</div><input type="number" inputMode="numeric" value={productEdit.price} onChange={e => setProductEdit({ ...productEdit, price: e.target.value })} className="w-full border border-gray-300 rounded-lg px-3 py-2 font-bold" /></label>
-                                    <label><div className="text-[11px] font-bold text-gray-500 mb-1">内容量（g）</div><input value={productEdit.weight} onChange={e => setProductEdit({ ...productEdit, weight: e.target.value })} className="w-full border border-gray-300 rounded-lg px-3 py-2 font-bold" /></label>
+                            <div role="dialog" aria-label={e.id ? '商品の編集' : '商品を追加'} className="bg-white text-ink rounded-t-2xl lg:rounded-2xl w-full max-w-[520px] max-h-[88vh] overflow-y-auto px-4 lg:px-6 pt-2 lg:pt-3 space-y-3.5 animate-slide-up" onClick={ev => ev.stopPropagation()}>
+                                <div className="flex items-center min-h-[52px]"><h2 className="flex-1 text-xl font-bold">{e.id ? '商品の編集' : '商品を追加'}</h2><button type="button" aria-label="閉じる" onClick={() => setProductEdit(null)} className="w-11 h-11 -mr-2.5 flex items-center justify-center"><Icons.X className="w-6 h-6" /></button></div>
+                                {e.id ? (
+                                    <div className="flex items-center gap-3">
+                                        {imgOf(e) ? <img src={imgOf(e)} alt="" className="w-[72px] h-[72px] rounded-lg object-cover shrink-0" /> : <span className="w-[72px] h-[72px] rounded-lg bg-fill flex items-center justify-center text-sm text-sub shrink-0">写真なし</span>}
+                                        <label className={btn(`h-12 px-4 text-[15px] cursor-pointer ${OUT} ${isUploading ? 'opacity-50' : ''}`)}>{isUploading ? '登録中…' : imgOf(e) ? '写真を変える' : '写真を選ぶ・撮る'}<input type="file" accept="image/*" className="hidden" disabled={isUploading} onChange={ev => { uploadPhoto(ev.target.files[0]); ev.target.value = ''; }} /></label>
+                                    </div>
+                                ) : <p className="text-[15px] text-sub">写真は、商品を追加したあとに登録できます。</p>}
+                                <label className="block"><span className={label}>商品名</span><input value={e.name} maxLength={30} onChange={ev => set({ name: ev.target.value })} className={`${field} text-[17px] font-bold`} /></label>
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    <label><span className={label}>価格（税込・円）</span><input type="number" inputMode="numeric" value={e.price} onChange={ev => set({ price: ev.target.value })} className={`${field} text-[17px] font-bold`} /></label>
+                                    <label><span className={label}>内容量（g）</span><input value={e.weight} onChange={ev => set({ weight: ev.target.value })} className={`${field} text-[17px] font-bold`} /></label>
                                 </div>
-                                <label className="block"><div className="text-[11px] font-bold text-gray-500 mb-1">一言説明（注文画面に表示・40文字まで）</div><input value={productEdit.desc} maxLength={40} onChange={e => setProductEdit({ ...productEdit, desc: e.target.value })} placeholder="例：ごまの香り・ピリッと辛い" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" /></label>
-                                <button type="button" onClick={() => setProductEdit({ ...productEdit, active: !productEdit.active })} className="w-full flex items-center justify-between px-1"><span className="text-sm text-gray-700">販売中（オフにすると在庫の画面からも消えます）</span><Switch on={productEdit.active} /></button>
-                                {typeof productEdit.line === 'boolean' && <button type="button" onClick={() => setProductEdit({ ...productEdit, line: !productEdit.line })} className="w-full flex items-center justify-between px-1"><span className="text-sm text-gray-700">LINEで販売（オフは店頭だけ）</span><Switch on={productEdit.line} /></button>}
-                                <div className="flex items-center gap-3">
-                                    {imgOf(productEdit) ? <img src={imgOf(productEdit)} alt="" className="w-20 h-20 rounded-xl object-cover shrink-0" /> : <div className="w-20 h-20 rounded-xl bg-nanairo-light flex items-center justify-center text-xs text-nanairo-dark font-bold shrink-0">写真なし</div>}
-                                    {productEdit.id ? (
-                                        <label className={`flex-1 text-center py-3 rounded-xl border font-bold text-sm cursor-pointer ${isUploading ? 'border-gray-200 text-gray-400' : 'border-nanairo-dark text-nanairo-dark'}`}>
-                                            {isUploading ? '登録中…' : '写真を選ぶ・撮る'}
-                                            <input type="file" accept="image/*" className="hidden" disabled={isUploading} onChange={e => { uploadPhoto(e.target.files[0]); e.target.value = ''; }} />
-                                        </label>
-                                    ) : <p className="flex-1 text-xs text-gray-500">写真は、商品を追加したあとに登録できます</p>}
+                                <label className="block"><span className={label}>ひとこと説明（注文画面に出ます。40文字まで）</span><input value={e.desc} maxLength={40} onChange={ev => set({ desc: ev.target.value })} placeholder="例：ごまの香り・ピリッと辛い" className={`${field} text-base`} /></label>
+                                <div>
+                                    <b className="block mb-1.5 text-base">売る場所</b>
+                                    <div role="radiogroup" aria-label="売る場所" className="border-b border-ln">
+                                        {places.map(([name, sub, on, next]) => <button key={name} type="button" role="radio" aria-checked={!!on} onClick={() => set(next)} className="w-full min-h-[60px] py-1.5 border-t border-ln flex items-center gap-3 text-left"><span aria-hidden="true" className={`w-6 h-6 rounded-full shrink-0 ${on ? 'border-[7px] border-nanairo-dark' : 'border-2 border-[#8A918D]'}`}></span><span className="flex-1 min-w-0"><b className="block text-base leading-snug">{name}</b><span className="block text-sm leading-normal text-sub">{sub}</span></span></button>)}
+                                    </div>
+                                    {stopping && left > 0 && <p className="mt-2 px-3 py-2.5 rounded-lg bg-prepSoft text-prepInk text-sm leading-relaxed">在庫が{left}個残っています。停止すると、在庫の画面に出なくなります。</p>}
                                 </div>
-                                {productEdit.id && <p className="text-[11px] text-gray-500">名前を変えても在庫・過去の記録はそのまま引き継がれます。</p>}
-                                <button type="button" onClick={saveProductEdit} disabled={isSavingAdmin || !productEdit.name.trim()} className={`w-full rounded-xl py-3 font-bold text-white ${isSavingAdmin || !productEdit.name.trim() ? 'bg-gray-300' : 'bg-nanairo-dark'}`}>{isSavingAdmin ? '保存中…' : '保存する'}</button>
+                                <div className="sticky bottom-0 bg-white pt-1 pb-[calc(16px+env(safe-area-inset-bottom))] lg:pb-6"><button type="button" onClick={saveProductEdit} disabled={!ready} className={btn('w-full h-[52px] text-[17px] bg-nanairo-dark text-white')}>{isSavingAdmin ? '保存中…' : e.id && stopping ? '停止して保存する' : '保存する'}</button></div>
                             </div>
                         </div>
-                    )}
+                        );
+                    })()}
                     {agencyEdit && (
                         <div className="no-print fixed inset-0 bg-black/40 z-[60] flex flex-col justify-end lg:justify-center items-center" onClick={() => !isSavingAdmin && setAgencyEdit(null)}>
                             <div className="bg-white rounded-t-2xl lg:rounded-2xl w-full max-w-[520px] max-h-[92vh] overflow-y-auto p-4 space-y-3 animate-slide-up" onClick={e => e.stopPropagation()} style={{ paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' }}>
