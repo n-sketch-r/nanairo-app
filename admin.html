@@ -1889,7 +1889,7 @@
                 // --- 受け取り時間帯（店頭） ---
                 const slots = {};
                 orders.filter(o => o.status !== 'キャンセル' && o.deliveryMethod !== '配送' && inViewPeriod(o)).forEach(o => { const h = String(o.pickupTime).slice(0, 2); if (h) slots[h] = (slots[h] || 0) + 1; });
-                const slotKeys = ['11', '12', '13', '14', '15', '16'];
+                const slotKeys = [...new Set([...((serverSettings && serverSettings.pickupTimes) || []).map(t => String(t).slice(0, 2)), ...Object.keys(slots)])].sort();
                 const slotMax = Math.max(1, ...slotKeys.map(h => slots[h] || 0));
 
                 // --- お客様・委託・請求 ---
@@ -2016,7 +2016,7 @@
                                 </table>
                             </div>
                             {tableRows.length > 6 && <button type="button" onClick={() => setAnShowAll(!anShowAll)} className="w-full text-center text-xs font-bold text-gray-500 py-2">{anShowAll ? '閉じる' : `すべて表示（ほか${tableRows.length - 6}商品）`}</button>}
-                            <p className="text-[11px] text-gray-500 mt-1">目安＝この期間の週平均の販売数 × 1.15（欠品を防ぐ余裕）。「在庫」→「まとめて入力」の目安にも使われます。</p>
+                            <p className="text-[11px] text-gray-500 mt-1">目安＝この期間の週平均の販売数 × 1.15（欠品を防ぐ余裕）。「在庫」の収穫で「目安を入れる」を押したときの数にも使われます。</p>
                         </div>
 
                         <div className="grid lg:grid-cols-3 gap-4">
@@ -2032,7 +2032,7 @@
                                         </div>); })}
                                 </div>
                                 <div className="text-sm font-bold text-gray-700 mt-4 mb-1.5">受け取り時間帯（店頭）</div>
-                                <div className="grid grid-cols-6 gap-1 text-center text-[10px]">
+                                <div className="grid gap-1 text-center text-xs" style={{ gridTemplateColumns: `repeat(${Math.min(6, Math.max(1, slotKeys.length))}, 1fr)` }}>
                                     {slotKeys.map(h => { const n = slots[h] || 0; return <div key={h} className="rounded py-2" style={{ background: `rgba(15,154,68,${0.08 + 0.8 * n / slotMax})`, color: n / slotMax > 0.5 ? '#fff' : '#111' }}>{Number(h)}時<br /><b>{n}</b></div>; })}
                                 </div>
                             </div>
