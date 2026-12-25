@@ -106,6 +106,7 @@ const COL_PROD_STOCK = 4;
 const COL_PROD_ACTIVE = 5;   // F: 販売中（TRUE/FALSE。空欄は販売中）
 const COL_PROD_DESC = 6;     // G: 一言説明（注文画面に表示）
 const COL_PROD_IMAGE = 7;    // H: 写真URL（管理画面から登録。Googleドライブに保存）
+const COL_PROD_LINE = 8;     // I: LINEで販売（TRUE/FALSE。空欄は販売する）。FALSEは店頭だけ＝在庫の管理には残る
 
 const COL_ORD_STATUS = 8;
 const COL_ORD_SENMU_CHECK = 9;
@@ -175,6 +176,35 @@ function setupV5() {
   clearProductsCache();
   CacheService.getScriptCache().remove("settings_cache");
   Logger.log("v5 の準備が完了しました（販売中・説明・商品ID内訳・スタッフメモ・お客様メモ・委託先の連絡先・設定）");
+}
+
+// ★1回だけエディタから実行：「LINEで販売」の列を作り、LINEで売る商品を3つにする（ほかの商品は店頭用にそのまま残る）
+//   もう一度実行しても、すでに入っているオン・オフは変えない
+function setupLineSales() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const DESC = { "マイクロハーブミックス": "その日いちばん良いハーブを、シェフのために", "アマランサス": "深紅と、軽やかな繊細さ", "デトロイト": "緑の葉に、凛と走る赤" };
+    SHEET_PRODUCTS.getRange(1, COL_PROD_LINE + 1).setValue("LINEで販売");
+    let v = SHEET_PRODUCTS.getDataRange().getValues();
+    if (!v.some((r, i) => i > 0 && String(r[COL_PROD_NAME]) === "マイクロハーブミックス")) {
+      const maxId = v.slice(1).reduce((m, r) => Math.max(m, Number(r[COL_PROD_ID]) || 0), 0);
+      SHEET_PRODUCTS.appendRow([String(maxId + 1), "マイクロハーブミックス", 600, "50", 0, true, DESC["マイクロハーブミックス"], "", ""]);
+      v = SHEET_PRODUCTS.getDataRange().getValues();
+    }
+    for (let i = 1; i < v.length; i++) {
+      const name = String(v[i][COL_PROD_NAME]);
+      const cell = v[i][COL_PROD_LINE];
+      if (!name || !(cell === "" || cell === null || cell === undefined)) continue;
+      SHEET_PRODUCTS.getRange(i + 1, COL_PROD_LINE + 1).setValue(!!DESC[name]);
+      if (DESC[name]) SHEET_PRODUCTS.getRange(i + 1, COL_PROD_DESC + 1).setValue(DESC[name]);
+    }
+    SpreadsheetApp.flush();
+    clearProductsCache();
+    Logger.log("LINEで売る商品：" + fetchProducts().filter(p => p.active && p.line).map(p => p.name + " " + p.weight + " ¥" + p.price).join("／"));
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // お客様が入力した文字を台帳に書くとき、先頭が = + - @ だと計算式として扱われるので、文字として保存する
@@ -471,7 +501,8 @@ function fetchProducts() {
     stock: Number(row[COL_PROD_STOCK] || 0),
     active: isActiveCell(row[COL_PROD_ACTIVE]),
     desc: String(row[COL_PROD_DESC] || ""),
-    imageUrl: String(row[COL_PROD_IMAGE] || "")
+    imageUrl: String(row[COL_PROD_IMAGE] || ""),
+    line: isActiveCell(row[COL_PROD_LINE])
   })).filter(p => p.id && p.name);
 
   cache.put("products_cache", JSON.stringify(products), 21600);
@@ -507,9 +538,10 @@ function saveProduct(data) {
     SHEET_PRODUCTS.getRange(rowNum, COL_PROD_ACTIVE + 1, 1, 2).setValues([[active, desc]]);
   } else {
     id = String(maxId + 1);
-    const row = [id, name, price, weight, 0, active, desc];
-    SHEET_PRODUCTS.appendRow(row);
+    rowNum = SHEET_PRODUCTS.getLastRow() + 1;
+    SHEET_PRODUCTS.appendRow([id, name, price, weight, 0, active, desc]);
   }
+  if (typeof data.line === "boolean") SHEET_PRODUCTS.getRange(rowNum, COL_PROD_LINE + 1).setValue(data.line);
   clearProductsCache();
   return { id: id, name: name };
 }
@@ -954,6 +986,7 @@ function processNewOrder(data) {
   const prodByName = {};
   for (let i = 1; i < prodValues.length; i++) {
     if (!isActiveCell(prodValues[i][COL_PROD_ACTIVE])) continue; // 販売を止めている商品は注文できない
+    if (!isActiveCell(prodValues[i][COL_PROD_LINE])) continue;   // 店頭だけの商品はLINEから注文できない
     prodByName[String(prodValues[i][COL_PROD_NAME])] = { id: String(prodValues[i][COL_PROD_ID]), price: Number(prodValues[i][COL_PROD_PRICE] || 0), stock: Number(prodValues[i][COL_PROD_STOCK] || 0) };
   }
 

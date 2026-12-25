@@ -21,7 +21,7 @@
                 extend: {
                     colors: {
                         // ★ロゴ（カメレオン）の色：輪郭の濃い緑・体の黄緑・生成りの背景
-                        'nanairo': { light: '#EEF5E1', DEFAULT: '#8DC63F', dark: '#0F9A44' },
+                        'nanairo': { light: '#EEF5E1', DEFAULT: '#8DC63F', dark: '#0B7F37' },
                         'nanairo-accent': '#F7931E',
                         'cream': '#FAF6EC',
                     }
@@ -84,6 +84,7 @@
             "デトロイト": "images/detroit.jpg",
             "にんじん": "images/carrot.jpg",
             "ハーブミックス": "images/herb-mix.jpg",
+            "マイクロハーブミックス": "images/micro-herb-mix.jpg",
             "ひまわり": "images/sunflower.jpg",
             "ペッパークレス": "images/pepper-cress.jpg",
             "マスタード": "images/mustard.jpg",
@@ -103,6 +104,7 @@
             "デトロイト": "赤い茎がサラダを華やかに",
             "にんじん": "ほのかなにんじんの香り",
             "ハーブミックス": "いろいろな風味を少しずつ",
+            "マイクロハーブミックス": "その日いちばん良いハーブを、シェフのために",
             "ひまわり": "シャキッと食感・ナッツの風味",
             "ペッパークレス": "ピリッとした辛み",
             "マスタード": "ツンとくる辛み・肉料理に",
@@ -312,13 +314,16 @@
                         if (Array.isArray(data)) {
                             const formattedData = data
                                 .filter(p => p.active === undefined ? !HIDDEN_PRODUCTS.includes(p.name) : p.active !== false) // ★販売停止中の商品は出さない
+                                .filter(p => p.line !== false) // ★「LINEで販売」がオフの商品（店頭だけ）は出さない
                                 .map(p => ({
                                     ...p,
                                     desc: p.desc || PRODUCT_DESC[p.name] || '',
                                     unit: 'P',
                                     image: p.imageUrl || IMAGE_MAP[p.name] || null // 管理画面で登録した写真 → images/ の写真 → なければ商品名
                                 }));
-                            setProductsData(formattedData);
+                            // ミックスをいちばん上に大きく出す（ほかの商品は2列で下に並ぶ）
+                            const mix = formattedData.find(p => p.name === 'マイクロハーブミックス');
+                            setProductsData(mix ? [{ ...mix, featured: true }, ...formattedData.filter(p => p !== mix)] : formattedData);
                         }
                     })
                     .catch(err => { console.error("データ取得エラー", err); setLoadError(true); })
@@ -486,6 +491,18 @@
                 setActiveTab('home'); 
             };
 
+            // 前回のご注文（いま買える商品だけ）。1つも買えないときは出さない
+            const lastOrderCard = useMemo(() => {
+                const last = pastOrders.filter(o => o.status !== 'キャンセル' && Array.isArray(o.itemsList) && o.itemsList.length > 0)
+                    .sort((a, b) => String(b.pickupDate).localeCompare(String(a.pickupDate)))[0];
+                if (!last) return null;
+                const items = last.itemsList.map(i => {
+                    const p = productsData.find(x => i.id && x.id === i.id) || productsData.find(x => x.name === i.name);
+                    return p && p.stock > 0 ? { name: p.name, qty: Math.min(i.qty, p.stock) } : null;
+                }).filter(Boolean);
+                return items.length ? { date: last.pickupDate, itemsList: last.itemsList, text: items.map(i => `${i.name} ${i.qty}`).join('・'), partial: items.length < last.itemsList.length } : null;
+            }, [pastOrders, productsData]);
+
             const handleOrderSubmit = async () => {
                 if (isSubmitting || formProblem) return;
                 if (customer === null) { openCustomerForm(null); return; } // 未登録なら先に登録してもらう
@@ -606,34 +623,41 @@
             return (
                 <div className="app-container" style={{ paddingBottom: 'calc(56px + env(safe-area-inset-bottom))' }}>
                     
-                    <header className="sticky top-0 z-20 bg-cream">
+                    <header className="sticky top-0 z-20 bg-white">
                         <div className="flex items-center gap-2 px-4 pt-3 pb-2">
                             <img src="images/logo.png" alt="" className="w-10 h-10 object-contain" />
                             <div>
                                 <div className="font-black text-[17px] leading-none text-nanairo-dark">マイクロハーブ</div>
                                 <div className="text-xs text-stone-500 mt-0.5">つみたてを、そのままお届け</div>
                             </div>
-                            <button type="button" onClick={() => setShowHelp(true)} className="ml-auto flex items-center gap-1 rounded-full bg-white border border-stone-200 px-3 py-1.5 text-xs font-bold text-nanairo-dark shadow-sm"><span className="w-4 h-4 rounded-full bg-nanairo-dark text-white text-[10px] leading-4 text-center">?</span>使い方</button>
+                            <button type="button" onClick={() => setShowHelp(true)} className="ml-auto h-11 px-2 text-sm font-bold text-nanairo-dark">使い方</button>
                         </div>
                         <div className="rainbow"></div>
                     </header>
 
-                    <main className="flex-1 overflow-y-auto bg-cream px-4 py-4 space-y-4">
+                    <main className="flex-1 overflow-y-auto bg-cream px-4 py-3 space-y-3">
                         {activeTab === 'home' ? (
                             <>
-                                <p className="text-stone-700 text-[15px] font-bold">{customer ? customer.fullName : userName}さん、こんにちは🌱</p>
-
-                                <div className="bg-nanairo-light rounded-2xl p-3 flex gap-3 items-center">
-                                    <div className="w-9 h-9 rounded-full bg-nanairo flex items-center justify-center text-white shrink-0"><Icons.Truck className="w-5 h-5" /></div>
-                                    <div className="text-xs text-stone-700 leading-relaxed">
-                                        <p className="font-bold text-nanairo-dark text-[13px]">庄内一円にお届けします</p>
-                                        <p>毎週{DELIVERY.days.map(d => WEEK[d]).join('・')} {DELIVERY.time.replace('-', '〜')}／<span className="font-bold">¥{DELIVERY.freeThreshold.toLocaleString()}以上で送料無料</span>（未満は¥{DELIVERY.fee}）</p>
+                                {lastOrderCard ? (
+                                    <div className="bg-white border-[1.5px] border-nanairo-dark rounded-2xl pl-3.5 pr-3 py-2.5 flex items-center gap-2.5">
+                                        <div className="flex-1 min-w-0">
+                                            <p className="text-[13px] text-stone-600">前回のご注文　{formatJpDate(lastOrderCard.date)}</p>
+                                            <p className="text-[15px] font-bold text-stone-800 leading-snug mt-0.5">{lastOrderCard.text}</p>
+                                            {lastOrderCard.partial && <p className="text-xs text-stone-600 mt-0.5">ほかの商品は、いまお休み中です</p>}
+                                        </div>
+                                        <button type="button" onClick={() => { copyFromHistory(lastOrderCard.itemsList); setBumpKey(k => k + 1); }} className="shrink-0 h-[46px] px-4 rounded-full bg-nanairo-dark text-white text-[15px] font-bold active:opacity-80">同じ内容</button>
                                     </div>
-                                </div>
+                                ) : (
+                                    <div className="bg-nanairo-light rounded-2xl px-3.5 py-2 flex gap-2.5 items-center">
+                                        <Icons.Truck className="w-6 h-6 shrink-0 text-nanairo-dark" />
+                                        <div className="text-[13px] text-stone-700 leading-normal">
+                                            <p className="font-bold text-nanairo-dark text-sm">庄内一円、毎週{DELIVERY.days.map(d => WEEK[d]).join('・')}にお届け</p>
+                                            <p>¥{DELIVERY.freeThreshold.toLocaleString()}以上で送料無料（未満は¥{DELIVERY.fee}）</p>
+                                        </div>
+                                    </div>
+                                )}
 
                                 <section>
-                                    <h3 className="font-black text-stone-800 mb-3">いま買えるマイクロハーブ</h3>
-                                    
                                     {loadError && productsData.length === 0 ? (
                                         <div className="text-center py-10 bg-white rounded-2xl border border-stone-200">
                                             <img src="images/logo.png" alt="" className="w-24 h-24 object-contain mx-auto" />
@@ -647,15 +671,28 @@
                                             <p className="text-xs font-bold">商品データを読み込み中...</p>
                                         </div>
                                     ) : (
-                                        <div className="grid grid-cols-2 gap-3 pb-20">
+                                        <div className={`grid grid-cols-2 gap-3 ${cartSummary.totalItems > 0 ? 'pb-20' : 'pb-2'}`}>
                                             {productsData.map(product => {
                                                 const qty = cart[product.id] || 0;
                                                 const isLowStock = product.stock > 0 && product.stock <= LOW_STOCK; // 残りわずか
                                                 const isSoldOut = product.stock <= 0;
 
+                                                const big = !!product.featured;
+                                                const buyButton = qty === 0 ? (
+                                                    <button type="button" onClick={() => setQuantity(product.id, 1)} disabled={isSoldOut} className={`h-[46px] rounded-full text-[15px] font-bold ${big ? 'w-[164px] shrink-0' : 'w-full'} ${isSoldOut ? 'bg-stone-200 text-stone-600' : 'bg-nanairo-dark text-white active:opacity-80'}`}>{isSoldOut ? '売り切れ' : 'カートに入れる'}</button>
+                                                ) : (
+                                                    <div className={`h-[46px] rounded-full border border-nanairo-dark bg-white overflow-hidden flex items-center justify-between ${big ? 'w-[164px] shrink-0' : 'w-full'}`}>
+                                                        <button type="button" aria-label={`${product.name}を減らす`} onClick={() => updateQuantity(product.id, -1)} className="w-11 h-full flex items-center justify-center text-stone-800"><Icons.Minus className="w-5 h-5" /></button>
+                                                        <span className="font-bold text-lg text-stone-800">{qty}</span>
+                                                        <button type="button" aria-label={`${product.name}を増やす`} onClick={() => updateQuantity(product.id, 1)} disabled={qty >= product.stock} className={`w-11 h-full flex items-center justify-center text-white ${qty >= product.stock ? 'bg-stone-300' : 'bg-nanairo-dark'}`}><Icons.Plus className="w-5 h-5" /></button>
+                                                    </div>
+                                                );
+                                                const priceLine = (
+                                                    <div className="whitespace-nowrap"><span className={`${big ? 'text-2xl' : 'text-[19px]'} font-bold text-stone-900`}>¥{product.price}</span><span className="text-[13px] text-stone-600 ml-2">{product.weight}</span>{isLowStock && <span className="text-xs font-bold text-orange-700 ml-2">残り{product.stock}</span>}</div>
+                                                );
                                                 return (
-                                                    <div key={product.id} className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-[0_2px_0_rgba(15,154,68,.12)] flex flex-col relative">
-                                                        <div className="relative h-28 bg-stone-100 cursor-pointer" onClick={() => setDetailProduct(product)}>
+                                                    <div key={product.id} className={`bg-white border border-stone-200 rounded-[18px] overflow-hidden flex flex-col ${big ? 'col-span-2' : ''}`}>
+                                                        <div className={`relative bg-stone-100 cursor-pointer ${big ? 'h-[166px]' : 'h-[100px]'}`} onClick={() => setDetailProduct(product)}>
                                                             {product.image ? (
                                                                 <img src={product.image} alt={product.name} loading="lazy" decoding="async" className={`w-full h-full object-cover ${isSoldOut ? 'grayscale opacity-60' : ''}`} />
                                                             ) : (
@@ -663,26 +700,11 @@
                                                             )}
                                                             {isSoldOut && <span className="absolute top-2 left-2 text-xs font-bold bg-stone-700 text-white px-2 py-0.5 rounded-full">また入荷します</span>}
                                                         </div>
-                                                        <div className={`p-2.5 flex-1 flex flex-col ${isSoldOut ? 'opacity-60' : ''}`}>
-                                                            <h4 onClick={() => setDetailProduct(product)} className="text-[14px] font-bold text-stone-800 leading-tight line-clamp-2 cursor-pointer">{product.name}</h4>
-                                                            {product.desc && <p className="text-xs text-stone-500 mt-0.5 leading-snug">{product.desc}</p>}
-                                                            <div className="flex justify-between items-end mt-auto pt-1.5">
-                                                                <span className="font-black text-stone-900">¥{product.price}</span>
-                                                                {isSoldOut ? <span className="text-xs text-stone-500">売り切れ</span>
-                                                                    : isLowStock ? <span className="text-xs font-bold text-nanairo-accent">残りわずか {product.stock}</span>
-                                                                    : <span className="text-xs text-stone-500">{product.weight}</span>}
-                                                            </div>
-                                                            <div className="mt-2 h-8">
-                                                                {qty === 0 ? (
-                                                                    <button onClick={() => setQuantity(product.id, 1)} disabled={isSoldOut} className={`w-full h-full rounded-full text-[13px] font-bold transition-colors ${isSoldOut ? 'bg-stone-200 text-stone-400' : 'bg-nanairo-dark text-white active:opacity-80'}`}>{isSoldOut ? '売り切れ' : 'カートに入れる'}</button>
-                                                                ) : (
-                                                                    <div className="flex items-center justify-between bg-nanairo-light rounded-full h-full px-0.5">
-                                                                        <button onClick={() => updateQuantity(product.id, -1)} className="w-7 h-7 rounded-full bg-white flex items-center justify-center text-nanairo-dark"><Icons.Minus className="w-4 h-4" /></button>
-                                                                        <span className="font-bold text-sm text-stone-800">{qty}</span>
-                                                                        <button onClick={() => updateQuantity(product.id, 1)} disabled={qty >= product.stock} className={`w-7 h-7 rounded-full flex items-center justify-center text-white ${qty >= product.stock ? 'bg-stone-300' : 'bg-nanairo-dark'}`}><Icons.Plus className="w-4 h-4" /></button>
-                                                                    </div>
-                                                                )}
-                                                            </div>
+                                                        <div className="px-3 pt-2.5 pb-3 flex-1 flex flex-col">
+                                                            <h4 onClick={() => setDetailProduct(product)} className={`${big ? 'text-[19px]' : 'text-base'} font-bold text-stone-800 leading-snug cursor-pointer`}>{product.name}</h4>
+                                                            {product.desc && <p className={`${big ? 'text-[13px]' : 'text-xs'} text-stone-600 leading-normal`}>{product.desc}</p>}
+                                                            {big ? <div className="flex items-center justify-between mt-1">{priceLine}{buyButton}</div>
+                                                                : <div className="mt-auto"><div className="mt-1 mb-2">{priceLine}</div>{buyButton}</div>}
                                                         </div>
                                                     </div>
                                                 );
@@ -690,7 +712,7 @@
                                         </div>
                                     )}
                                 </section>
-                                {LEGAL.ready && <button type="button" onClick={() => setShowLegal(true)} className="block mx-auto text-[11px] text-stone-400 underline pb-24">特定商取引法に基づく表記・個人情報の取り扱い</button>}
+                                {LEGAL.ready && <button type="button" onClick={() => setShowLegal(true)} className={`block mx-auto text-xs text-stone-500 underline py-2 ${cartSummary.totalItems > 0 ? 'mb-16' : ''}`}>特定商取引法に基づく表記・個人情報の取り扱い</button>}
                             </>
                         ) : (
                             <div className="pb-20">
@@ -788,28 +810,20 @@
                     </main>
 
                     {cartSummary.totalItems > 0 && !showConfirm && !showComplete && (
-                        <div className="fixed left-0 right-0 mx-auto w-full max-w-[430px] px-4 py-3 z-30 animate-slide-up box-border" style={{ bottom: 'calc(56px + env(safe-area-inset-bottom))' }}>
-                            <div className="bg-white/95 rounded-2xl shadow-md px-3 py-2 mb-2 border border-stone-200">
-                                {cartSummary.untilFree > 0 ? (
-                                    <p className="text-xs text-stone-600">配送なら <b className="text-nanairo-accent">あと¥{cartSummary.untilFree.toLocaleString()}</b> で送料無料</p>
-                                ) : (
-                                    <p className="text-xs font-bold text-nanairo-dark">🎉 配送の送料が無料になります</p>
-                                )}
-                                <div className="h-1.5 bg-stone-200 rounded-full mt-1 overflow-hidden"><div className="h-full bg-nanairo rounded-full transition-all" style={{ width: `${Math.min(100, cartSummary.totalPrice / DELIVERY.freeThreshold * 100)}%` }}></div></div>
-                            </div>
-                            <button key={bumpKey} onClick={() => setShowConfirm(true)} className={`w-full bg-nanairo-dark text-white rounded-full py-3 px-5 flex justify-between items-center font-bold shadow-lg active:opacity-90 transition-opacity ${bumpKey ? 'animate-bump' : ''}`}>
-                                <div className="flex items-center gap-2"><Icons.ShoppingCart className="w-5 h-5" /><span>カートを見る</span></div>
-                                <div className="flex items-center gap-2"><span className="text-sm font-normal">{cartSummary.totalItems}点</span><span className="text-lg font-black">¥{cartSummary.totalPrice.toLocaleString()}</span></div>
+                        <div className="fixed left-0 right-0 mx-auto w-full max-w-[430px] px-3 pb-2 z-30 animate-slide-up box-border" style={{ bottom: 'calc(56px + env(safe-area-inset-bottom))' }}>
+                            <button key={bumpKey} type="button" onClick={() => setShowConfirm(true)} className={`w-full h-[60px] bg-[#1f3d2a] text-white rounded-full px-6 flex justify-between items-center font-bold shadow-lg active:opacity-90 ${bumpKey ? 'animate-bump' : ''}`}>
+                                <span className="text-left"><span className="block text-[17px] leading-tight">{cartSummary.totalItems}点　¥{cartSummary.totalPrice.toLocaleString()}</span><span className="block text-xs font-medium text-[#dcebdc] mt-0.5">{cartSummary.untilFree > 0 ? `配送はあと¥${cartSummary.untilFree.toLocaleString()}で送料無料` : '配送も送料無料です'}</span></span>
+                                <span className="text-base">カートを見る</span>
                             </button>
                         </div>
                     )}
 
                     <div className="fixed bottom-0 left-0 right-0 mx-auto w-full max-w-[430px] bg-white border-t border-stone-200 flex z-20 box-border" style={{ height: 'calc(56px + env(safe-area-inset-bottom))', paddingBottom: 'env(safe-area-inset-bottom)' }}>
-                        <button onClick={() => setActiveTab('home')} className={`flex-1 flex flex-col items-center justify-center gap-0.5 ${activeTab === 'home' ? 'text-nanairo-dark' : 'text-stone-400'}`}>
+                        <button onClick={() => setActiveTab('home')} className={`flex-1 flex flex-col items-center justify-center gap-0.5 ${activeTab === 'home' ? 'text-nanairo-dark' : 'text-stone-500'}`}>
                             <Icons.Store className="w-5 h-5" />
                             <span className="text-xs font-bold">注文する</span>
                         </button>
-                        <button onClick={() => setActiveTab('history')} className={`flex-1 flex flex-col items-center justify-center gap-0.5 ${activeTab === 'history' ? 'text-nanairo-dark' : 'text-stone-400'}`}>
+                        <button onClick={() => setActiveTab('history')} className={`flex-1 flex flex-col items-center justify-center gap-0.5 ${activeTab === 'history' ? 'text-nanairo-dark' : 'text-stone-500'}`}>
                             <Icons.History className="w-5 h-5" />
                             <span className="text-xs font-bold">ご注文</span>
                         </button>
